@@ -63,21 +63,35 @@ estados.sort((a,b)=>a[1].localeCompare(b[1],"pt-BR")).forEach(([code,name])=>uf.
 let requestId=0;
 uf.addEventListener("change",async()=>{
  const id=++requestId;
+ uf.setCustomValidity("Aguarde o carregamento das cidades.");
  cidade.replaceChildren(new Option("Carregando cidades...",""));cidade.disabled=true;
  try{
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);let response;
   try{response=await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados/"+encodeURIComponent(uf.value)+"/municipios?orderBy=nome",{signal:controller.signal})}finally{clearTimeout(timeout)}
   if(!response.ok)throw Error("API indisponível");const municipalities=await response.json();if(id!==requestId)return;
   cidade.replaceChildren(new Option("Selecione sua cidade",""));municipalities.forEach(item=>cidade.add(new Option(item.nome,item.nome)));cidade.disabled=false;
- }catch(error){if(id!==requestId)return;cidade.replaceChildren(new Option("Erro ao carregar cidades — selecione novamente",""));cidade.disabled=true}
+  uf.setCustomValidity("");
+ }catch(error){
+  if(id!==requestId)return;
+  cidade.replaceChildren(new Option("Erro ao carregar cidades — selecione novamente",""));
+  cidade.disabled=true;
+  uf.setCustomValidity("Não foi possível carregar as cidades. Selecione um estado para tentar novamente.");
+ }
 });
 tel.addEventListener("input",()=>{tel.setCustomValidity("");const digits=tel.value.replace(/\D/g,"").slice(0,11);tel.value=digits.length>7?"("+digits.slice(0,2)+") "+digits.slice(2,7)+"-"+digits.slice(7):digits.length>2?"("+digits.slice(0,2)+") "+digits.slice(2):digits});
 nome.addEventListener("input",()=>nome.setCustomValidity(""));
+function clearFeedback(){
+ feedback.textContent="";
+ feedback.classList.remove("active");
+}
+form.addEventListener("input",clearFeedback);
+form.addEventListener("change",clearFeedback);
+form.addEventListener("invalid",clearFeedback,true);
 form.addEventListener("submit",event=>{
- event.preventDefault();nome.setCustomValidity("");tel.setCustomValidity("");
+ event.preventDefault();clearFeedback();nome.setCustomValidity("");tel.setCustomValidity("");
  if(nome.value.trim().split(/\s+/).length<2){nome.setCustomValidity("Informe nome e sobrenome.");nome.reportValidity();return}
  if(![10,11].includes(tel.value.replace(/\D/g,"").length)){tel.setCustomValidity("Informe WhatsApp com DDD.");tel.reportValidity();return}
- if(!form.reportValidity())return;
+ if(!form.reportValidity()||cidade.disabled||!cidade.value)return;
  feedback.textContent="Teste concluído! Os campos foram validados. Nenhum dado foi enviado ou armazenado.";feedback.classList.add("active");feedback.scrollIntoView({behavior:"smooth",block:"nearest"});
 });
 </script>
