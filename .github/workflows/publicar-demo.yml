@@ -1,0 +1,61 @@
+name: Publicar demo da Sardo Academy
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_commit:
+        description: SHA completo (40 caracteres) do commit da main a publicar
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sardo-demo-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar e empacotar o commit escolhido
+        shell: bash
+        env:
+          SITE_COMMIT: ${{ inputs.site_commit }}
+        run: |
+          if [[ ! "$SITE_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo 'Informe um SHA completo de 40 caracteres.' >&2
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "$SITE_COMMIT")" != commit ]] ||
+             ! git merge-base --is-ancestor "$SITE_COMMIT" HEAD; then
+            echo 'O SHA precisa identificar um commit no histórico da main.' >&2
+            exit 1
+          fi
+          mkdir site
+          git show "$SITE_COMMIT:index.html" > site/index.html
+          test -s site/index.html
+          printf 'Commit do conteúdo publicado nesta execução: `%s`\n' "$SITE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
